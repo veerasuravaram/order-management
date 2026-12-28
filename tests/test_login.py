@@ -7,7 +7,7 @@ from server import security
 from server.app import create_app
 from server.config import ConfigError, Settings, load_env_file
 
-from .conftest import ADMIN, log_in
+from .conftest import ADMIN, REAL_SCRYPT_COST, log_in
 
 NEW = "a-brand-new-password"
 
@@ -112,7 +112,9 @@ def test_oversized_body_is_refused(client):
     assert client.post("/api/auth/login", content=iter([big])).status_code == 413
 
 
-def test_hashes_are_salted():
+def test_hashes_are_salted_and_slow(monkeypatch):
+    monkeypatch.setattr(security, "_N", REAL_SCRYPT_COST)
+    assert REAL_SCRYPT_COST >= 2**15
     first, second = security.hash_password(NEW), security.hash_password(NEW)
     assert first != second
     assert security.verify_password(NEW, first) and not security.verify_password("no", first)

@@ -191,3 +191,68 @@ export function confirmDelete(name: string, warning: string, remove: () => Promi
     return node;
   });
 }
+
+export interface Column<T> {
+  label: string;
+  number?: boolean;
+  cell: (row: T) => Child;
+}
+
+export function table<T>(
+  caption: string,
+  columns: Column<T>[],
+  rows: T[],
+  rowClass: (row: T) => string = () => "",
+): Node {
+  return el(
+    "div",
+    { class: "table-wrap", tabindex: 0, role: "region", "aria-label": caption },
+    el(
+      "table",
+      {},
+      el(
+        "thead",
+        {},
+        el("tr", {}, ...columns.map((c) => el("th", { scope: "col", class: c.number && "num" }, c.label))),
+      ),
+      el(
+        "tbody",
+        {},
+        ...rows.map((row) =>
+          el(
+            "tr",
+            { class: rowClass(row) },
+            ...columns.map((c) => el("td", { class: c.number && "num" }, c.cell(row))),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/** A name with a quieter second line, and a picture when there is one. */
+export function nameCell(name: string, detail = "", image?: string | null): Node {
+  return el(
+    "div",
+    { class: "name-cell" },
+    image && el("img", { src: image, alt: "" }),
+    el("div", {}, el("strong", {}, name), detail && el("div", { class: "muted small" }, detail)),
+  );
+}
+
+export function rowActions(name: string, onEdit: () => void, ...more: Node[]): Node {
+  return el(
+    "div",
+    { class: "row-actions" },
+    el("button", { onClick: onEdit, "aria-label": `Edit ${name}` }, "Edit"),
+    ...more,
+  );
+}
+
+export function pageHead(title: string, ...actions: Child[]): Node {
+  return el("div", { class: "page-head" }, el("h1", {}, title), ...actions);
+}
+
+export function formatQty(value: number): string {
+  return value.toLocaleString(undefined, { maximumFractionDigits: 3 });
+}

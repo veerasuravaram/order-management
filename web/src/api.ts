@@ -47,3 +47,40 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   }
   return data as T;
 }
+
+export interface Vendor {
+  id: string;
+  name: string;
+  address: string;
+  description: string;
+  contact_person: string;
+  image_url: string | null;
+  item_count: number;
+}
+
+export interface Item {
+  id: string;
+  name: string;
+  type: string;
+  vendor_id: string;
+  vendor_name: string;
+  qty: number;
+  unit: string;
+  reorder_at: number;
+  used_for: string;
+  description: string;
+  low: boolean;
+}
+
+/** Upload or remove the picture chosen in a form, if any. */
+export async function savePicture(path: string, field: string, data: FormData) {
+  const file = data.get(field);
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 2 * 1024 * 1024) throw new Error("The image is larger than 2 MB.");
+    const upload = new FormData();
+    upload.append("file", file);
+    await api("PUT", path, upload);
+  } else if (data.has(`${field}_remove`)) {
+    await api("DELETE", path);
+  }
+}

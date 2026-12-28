@@ -1,10 +1,21 @@
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 
+from server import security
 from server.app import create_app
 from server.config import Settings
 
 ADMIN = ("admin", "correct-horse-battery")
+
+REAL_SCRYPT_COST = security._N
+
+
+@pytest.fixture(autouse=True)
+def fast_hashing(monkeypatch):
+    """Cheap hashing keeps the suite quick. test_login checks the real cost."""
+    monkeypatch.setattr(security, "_N", 2**4)
 
 
 @pytest.fixture
@@ -35,3 +46,42 @@ def log_in(app, username, password):
 @pytest.fixture
 def admin(app):
     return log_in(app, *ADMIN)
+
+
+@pytest.fixture
+def specialist(app):
+    """A signed-in inventory specialist, added straight to the database."""
+    db = app.state.open_db()
+    db.execute(
+        """INSERT INTO users (id, username, first_name, last_name, role_id,
+                              password_hash, must_change_password)
+           SELECT ?, 'sam', 'Sam', 'Stock', id, ?, 0 FROM roles
+           WHERE name = 'inventory_specialist'""",
+        (str(uuid.uuid4()), security.hash_password("specialist-password")),
+    )
+    db.close()
+    return log_in(app, "sam", "specialist-password")
+
+
+@pytest.fixture(params=["admin", "specialist"])
+def either_role(request):
+    return request.getfixturevalue(request.param)
+
+
+def add_vendor(session, **changes):
+    response = session.post("/api/vendors", json={"name": "Acme", **changes})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def item_body(vendor_id, **changes):
+    return {
+        "name": "Paper cups", "type": "Packaging", "vendor_id": vendor_id,
+        "qty": 10, "unit": "box", "reorder_at": 4, **changes,
+    }
+
+
+def add_item(session, vendor_id, **changes):
+    response = session.post("/api/items", json=item_body(vendor_id, **changes))
+    assert response.status_code == 201, response.text
+    return response.json()

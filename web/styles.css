@@ -121,3 +121,21 @@ dialog::backdrop { background: rgb(10 16 26 / 0.5); }
   .welcome { grid-template-columns: 1fr; align-items: start; }
   .account { margin-left: 0; }
 }
+
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1.25rem; }
+.page-head h1 { margin: 0; }
+.empty { padding: 2.5rem 1.5rem; background: var(--surface); border: 1px dashed var(--muted); border-radius: 10px; }
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.65rem 1rem; text-align: left; vertical-align: middle; }
+th { font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
+tbody tr { border-top: 1px solid var(--line); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.small { font-size: 0.875rem; }
+.name-cell { display: flex; align-items: center; gap: 0.75rem; min-width: 11rem; }
+.name-cell > div { max-width: 26rem; overflow-wrap: anywhere; }
+.name-cell img, .image-field > img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
+.image-field { display: flex; gap: 1rem; align-items: flex-start; }
+.lines { white-space: pre-line; }
+.row-actions { display: flex; justify-content: flex-end; gap: 0.4rem; }
+.row-actions button { padding: 0.25rem 0.6rem; font-size: 0.9rem; }

@@ -1,5 +1,7 @@
 import { api, ApiError, whenSignedOut, type Me } from "./api";
 import { el, toast } from "./dom";
+import { itemsPage } from "./pages/items";
+import { vendorsPage } from "./pages/vendors";
 import { changePasswordPage, welcomePage } from "./pages/welcome";
 
 interface Page {
@@ -11,6 +13,8 @@ interface Page {
 
 const pages: Page[] = [
   { path: "/dashboard", label: "Dashboard", render: () => el("h1", {}, "Dashboard") },
+  { path: "/items", label: "Items", render: () => itemsPage(refresh) },
+  { path: "/vendors", label: "Vendors", render: () => vendorsPage(refresh) },
 ];
 
 const root = document.getElementById("app")!;
@@ -18,6 +22,12 @@ let me: Me | null = null;
 
 export function go(path: string) {
   if (path !== location.pathname) history.pushState(null, "", path);
+  void show();
+}
+
+/** Reload the current page after a change. */
+function refresh(message: string) {
+  toast(message);
   void show();
 }
 
