@@ -1,4 +1,4 @@
-import { api, savePicture, type Vendor } from "../api";
+import { api, checkPicture, savePicture, type Vendor } from "../api";
 import { confirmDelete, el, form, nameCell, openDialog, pageHead, rowActions, table } from "../dom";
 
 export async function vendorsPage(refresh: (message: string) => void): Promise<Node> {
@@ -21,6 +21,7 @@ export async function vendorsPage(refresh: (message: string) => void): Promise<N
         ],
         vendor ? "Save vendor" : "Add vendor",
         async ({ name, contact_person, address, description }, data) => {
+          checkPicture("image", data);
           const body = { name, contact_person, address, description };
           const saved = await api<Vendor>(id ? "PUT" : "POST", id ? `/api/vendors/${id}` : "/api/vendors", body);
           id = saved.id;

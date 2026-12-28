@@ -72,11 +72,22 @@ export interface Item {
   low: boolean;
 }
 
+export interface User extends Me {
+  image_url: string | null;
+}
+
+/** Check a chosen picture before anything is saved. */
+export function checkPicture(field: string, data: FormData) {
+  const file = data.get(field);
+  if (!(file instanceof File) || file.size === 0) return;
+  if (file.size > 2 * 1024 * 1024) throw new Error("The image is larger than 2 MB.");
+  if (!/\.(png|jpe?g)$/i.test(file.name)) throw new Error("The image must be a PNG or JPG file.");
+}
+
 /** Upload or remove the picture chosen in a form, if any. */
 export async function savePicture(path: string, field: string, data: FormData) {
   const file = data.get(field);
   if (file instanceof File && file.size > 0) {
-    if (file.size > 2 * 1024 * 1024) throw new Error("The image is larger than 2 MB.");
     const upload = new FormData();
     upload.append("file", file);
     await api("PUT", path, upload);

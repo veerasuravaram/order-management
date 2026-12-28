@@ -1,6 +1,7 @@
 import { api, ApiError, whenSignedOut, type Me } from "./api";
 import { el, toast } from "./dom";
 import { itemsPage } from "./pages/items";
+import { usersPage } from "./pages/users";
 import { vendorsPage } from "./pages/vendors";
 import { changePasswordPage, welcomePage } from "./pages/welcome";
 
@@ -15,6 +16,7 @@ const pages: Page[] = [
   { path: "/dashboard", label: "Dashboard", render: () => el("h1", {}, "Dashboard") },
   { path: "/items", label: "Items", render: () => itemsPage(refresh) },
   { path: "/vendors", label: "Vendors", render: () => vendorsPage(refresh) },
+  { path: "/users", label: "Users", adminOnly: true, render: (user) => usersPage(user, refreshMe) },
 ];
 
 const root = document.getElementById("app")!;
@@ -29,6 +31,16 @@ export function go(path: string) {
 function refresh(message: string) {
   toast(message);
   void show();
+}
+
+/** Like refresh, for changes that may affect the signed-in user. */
+async function refreshMe(message: string) {
+  try {
+    me = await api<Me>("GET", "/api/auth/me");
+  } catch {
+    me = null;
+  }
+  refresh(message);
 }
 
 async function logOut() {
