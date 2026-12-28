@@ -1,0 +1,2 @@
+# Python reads .env itself, so Bun must not load it (Bun expands $ in values).
+env = false

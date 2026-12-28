@@ -1,0 +1,10 @@
+{
+  "name": "order-management",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build web/src/main.ts --outdir web/dist --target browser --minify",
+    "start": "bun run build && uv run --no-dev python -m server",
+    "test": "bun test web && uv run pytest -q"
+  }
+}
