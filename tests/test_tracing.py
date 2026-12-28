@@ -119,6 +119,16 @@ def test_secrets_never_reach_spans_or_logs(app, spans, caplog):
 
 
 @pytest.mark.parametrize(
+    "endpoint,warns", [("http://localhost:4318", False), ("https://otlp.example.test/otlp", True)]
+)
+def test_only_cloud_endpoints_warn_about_missing_headers(monkeypatch, caplog, endpoint, warns):
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_HEADERS", raising=False)
+    make_provider().shutdown()
+    assert ("HEADERS is not set" in caplog.text) is warns
+
+
+@pytest.mark.parametrize(
     "endpoint,headers",
     [
         ("", ""),

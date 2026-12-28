@@ -28,13 +28,13 @@ def make_provider() -> TracerProvider:
     if not endpoint:
         log.warning("Tracing isn't sent anywhere: OTEL_EXPORTER_OTLP_ENDPOINT is not set.")
     elif not endpoint.startswith(("http://", "https://")):
-        log.warning("Tracing is off: OTEL_EXPORTER_OTLP_ENDPOINT must start with https://.")
+        log.warning("Tracing is off: OTEL_EXPORTER_OTLP_ENDPOINT must start with http:// or https://.")
     elif not all("=" in part for part in headers.split(",") if part.strip()):
         log.warning(
             "Tracing is off: OTEL_EXPORTER_OTLP_HEADERS must look like Authorization=Basic%20..."
         )
     else:
-        if not headers:
+        if not headers and endpoint.startswith("https://"):  # A local Grafana needs none.
             log.warning("OTEL_EXPORTER_OTLP_HEADERS is not set. Grafana Cloud will refuse traces.")
         provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(timeout=5)))
         log.info("Sending traces to the configured OTLP endpoint.")

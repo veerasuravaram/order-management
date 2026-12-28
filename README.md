@@ -37,14 +37,21 @@ bun run test
 All settings come from environment variables or `.env`. Variables that are already set win over `.env`.
 
 - `ADMIN_USERNAME`, `ADMIN_PASSWORD`: the first admin.
-- `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`: Grafana Cloud tracing. Optional.
+- `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`: tracing to Grafana. Optional.
 - `PORT`: 8000 by default.
 - `DATA_DIR`: the database and pictures. `./data` by default. Back up this folder.
 - `ENABLE_TEST_ERROR`: set to `true` to add the test error below.
 
-## Tracing in Grafana Cloud
+## Tracing in Grafana
 
-In your Grafana Cloud stack, open the OpenTelemetry connection page and create a token. Copy the endpoint
+**On your own computer:** run the all-in-one Grafana image, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`
+in `.env`, leave the headers empty, and restart the app. Grafana is at <http://localhost:3000>.
+
+```sh
+docker run -d --name lgtm -p 3000:3000 -p 4317:4317 -p 4318:4318 grafana/otel-lgtm
+```
+
+**In Grafana Cloud:** in your Grafana Cloud stack, open the OpenTelemetry connection page and create a token. Copy the endpoint
 and headers it shows into `.env`, then restart. The headers look like `Authorization=Basic%20...`.
 
 Each request has a span named after its route, with a child span for each database query. Traces hold the SQL
