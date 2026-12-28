@@ -1,5 +1,6 @@
 import { api, ApiError, whenSignedOut, type Me } from "./api";
 import { el, toast } from "./dom";
+import { dashboardPage } from "./pages/dashboard";
 import { itemsPage } from "./pages/items";
 import { usersPage } from "./pages/users";
 import { vendorsPage } from "./pages/vendors";
@@ -13,7 +14,7 @@ interface Page {
 }
 
 const pages: Page[] = [
-  { path: "/dashboard", label: "Dashboard", render: () => el("h1", {}, "Dashboard") },
+  { path: "/dashboard", label: "Dashboard", render: dashboardPage },
   { path: "/items", label: "Items", render: () => itemsPage(refresh) },
   { path: "/vendors", label: "Vendors", render: () => vendorsPage(refresh) },
   { path: "/users", label: "Users", adminOnly: true, render: (user) => usersPage(user, refreshMe) },

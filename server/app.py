@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import auth, items, users, vendors
+from . import auth, dashboard, items, users, vendors
 from .config import ROOT, Settings
 from .db import Db
 from .middleware import Guards
@@ -44,7 +44,7 @@ def create_app(settings: Settings) -> FastAPI:
         message = "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in fields.items())
         return JSONResponse({"error": message, "fields": fields}, 422)
 
-    for module in (auth, vendors, items, users):
+    for module in (auth, vendors, items, users, dashboard):
         app.include_router(module.router)
 
     async def page():
