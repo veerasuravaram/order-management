@@ -1,16 +1,21 @@
 """Builds the web app: API routes, pages and error responses."""
 
-from fastapi import FastAPI, Request
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from opentelemetry.sdk.trace import TracerProvider
 from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import auth, dashboard, items, users, vendors
 from .config import ROOT, Settings
 from .db import Db
+from .deps import admin_only
 from .middleware import Guards
 from .setup import prepare
+from .tracing import TraceRequests
 
 WEB = ROOT / "web"
 PAGES = ("/", "/dashboard", "/items", "/vendors", "/users", "/change-password")
@@ -21,14 +26,30 @@ ASSETS = {
 }
 
 
-def create_app(settings: Settings) -> FastAPI:
-    prepare(settings)
-    app = FastAPI(title="Order Management Utility", docs_url=None, redoc_url=None, openapi_url=None)
+def create_app(settings: Settings, provider: TracerProvider | None = None) -> FastAPI:
+    provider = provider or TracerProvider()
+    tracer = provider.get_tracer("order_management")
+    with tracer.start_as_current_span("startup"):
+        prepare(settings, tracer)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        provider.shutdown()  # Sends the last traces before the app stops.
+
+    app = FastAPI(
+        title="Order Management Utility",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
     app.state.settings = settings
-    app.state.open_db = lambda: Db(settings.data_dir / "app.db")
+    app.state.open_db = lambda: Db(settings.data_dir / "app.db", tracer)
 
     app.add_middleware(Guards)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+    app.add_middleware(TraceRequests, tracer=tracer)  # Added last, so it runs first.
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Request, exc: HTTPException):
@@ -46,6 +67,12 @@ def create_app(settings: Settings) -> FastAPI:
 
     for module in (auth, vendors, items, users, dashboard):
         app.include_router(module.router)
+
+    if settings.enable_test_error:
+
+        @app.post("/api/test-error", dependencies=[Depends(admin_only)])
+        def test_error():
+            raise RuntimeError("Test error requested by an admin")
 
     async def page():
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})

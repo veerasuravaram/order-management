@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from opentelemetry.trace import SpanKind, Tracer
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS roles (
   id   TEXT PRIMARY KEY,
@@ -50,7 +52,8 @@ CREATE INDEX IF NOT EXISTS items_vendor ON items(vendor_id);
 
 
 class Db:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, tracer: Tracer):
+        self._tracer = tracer
         # A request's dependency and handler can run on different worker
         # threads, one after the other, so the same-thread check is off.
         self._conn = sqlite3.connect(
@@ -64,7 +67,19 @@ class Db:
         self._conn.executescript(SCHEMA)
 
     def execute(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
-        return self._conn.execute(sql, params).fetchall()
+        """Run one query in its own span. Values are never put in the span."""
+        text = " ".join(sql.split())
+        operation = text.split(" ", 1)[0].upper()
+        with self._tracer.start_as_current_span(
+            f"sqlite {operation}",
+            kind=SpanKind.CLIENT,
+            attributes={
+                "db.system.name": "sqlite",
+                "db.operation.name": operation,
+                "db.query.text": text,
+            },
+        ):
+            return self._conn.execute(sql, params).fetchall()
 
     def one(self, sql: str, params: tuple = ()) -> sqlite3.Row | None:
         rows = self.execute(sql, params)
