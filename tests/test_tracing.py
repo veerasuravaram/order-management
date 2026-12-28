@@ -65,7 +65,8 @@ def test_each_request_and_query_has_a_span(admin, spans):
         assert query.parent.span_id == server.context.span_id
         assert query.context.trace_id == server.context.trace_id
         assert query.attributes["db.query.text"].startswith("SELECT")
-    assert missing not in str([dict(s.attributes) for s in finished])
+    # The ID was a query value, so no query span may hold it.
+    assert missing not in str([dict(q.attributes) for q in queries])
 
 
 def test_unhandled_error_has_route_and_trace_id(admin, spans, caplog):
@@ -79,8 +80,7 @@ def test_unhandled_error_has_route_and_trace_id(admin, spans, caplog):
     assert span.status.status_code.name == "ERROR"
     assert span.attributes["http.route"] == "/api/test-error"
     assert span.attributes["trace_id"] == trace_id(span)
-    assert span.attributes["error.type"] == "RuntimeError"
-    assert span.events[0].name == "exception"
+    assert [e.attributes["exception.type"] for e in span.events] == ["RuntimeError"]
     assert "/api/test-error" in caplog.text and trace_id(span) in caplog.text
 
 

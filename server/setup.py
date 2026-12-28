@@ -3,7 +3,7 @@
 import re
 import uuid
 
-from opentelemetry.trace import Tracer
+from opentelemetry.sdk.trace import TracerProvider
 
 from . import security
 from .config import ConfigError, Settings
@@ -13,9 +13,9 @@ ROLES = ("admin", "inventory_specialist")
 USERNAME_PATTERN = r"^[A-Za-z0-9._-]{3,50}$"
 
 
-def prepare(settings: Settings, tracer: Tracer) -> None:
+def prepare(settings: Settings, provider: TracerProvider) -> None:
     (settings.data_dir / "uploads").mkdir(parents=True, exist_ok=True)
-    db = Db(settings.data_dir / "app.db", tracer)
+    db = Db(settings.data_dir / "app.db", provider)
     try:
         db.create_schema()
         for role in ROLES:

@@ -31,11 +31,12 @@ def app(settings):
 @pytest.fixture
 def client(app):
     """A visitor who hasn't logged in."""
-    return TestClient(app, base_url="http://localhost")
+    return TestClient(app, base_url="http://localhost", raise_server_exceptions=False)
 
 
 def log_in(app, username, password):
-    session = TestClient(app, base_url="http://localhost")
+    # Return a 500 as a response, as a browser sees it, instead of raising.
+    session = TestClient(app, base_url="http://localhost", raise_server_exceptions=False)
     response = session.post(
         "/api/auth/login", json={"username": username, "password": password}
     )

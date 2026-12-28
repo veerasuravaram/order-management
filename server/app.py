@@ -13,9 +13,9 @@ from . import auth, dashboard, items, users, vendors
 from .config import ROOT, Settings
 from .db import Db
 from .deps import admin_only
-from .middleware import Guards
+from .middleware import SECURITY_HEADERS, Guards
 from .setup import prepare
-from .tracing import TraceRequests
+from .tracing import report_error, trace_requests
 
 WEB = ROOT / "web"
 PAGES = ("/", "/dashboard", "/items", "/vendors", "/users", "/change-password")
@@ -28,9 +28,9 @@ ASSETS = {
 
 def create_app(settings: Settings, provider: TracerProvider | None = None) -> FastAPI:
     provider = provider or TracerProvider()
-    tracer = provider.get_tracer("order_management")
-    with tracer.start_as_current_span("startup"):
-        prepare(settings, tracer)
+    # Groups the setup queries into one trace.
+    with provider.get_tracer("order_management").start_as_current_span("startup"):
+        prepare(settings, provider)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -45,15 +45,28 @@ def create_app(settings: Settings, provider: TracerProvider | None = None) -> Fa
         lifespan=lifespan,
     )
     app.state.settings = settings
-    app.state.open_db = lambda: Db(settings.data_dir / "app.db", tracer)
+    app.state.open_db = lambda: Db(settings.data_dir / "app.db", provider)
 
     app.add_middleware(Guards)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
-    app.add_middleware(TraceRequests, tracer=tracer)  # Added last, so it runs first.
+    trace_requests(app, provider)
 
     @app.exception_handler(HTTPException)
-    async def http_error(_: Request, exc: HTTPException):
-        return JSONResponse({"error": exc.detail}, exc.status_code, headers=exc.headers)
+    async def http_error(request: Request, exc: HTTPException):
+        body = {"error": exc.detail}
+        if exc.status_code >= 500:
+            body["trace_id"] = report_error(request, exc.status_code)
+        return JSONResponse(body, exc.status_code, headers=exc.headers)
+
+    @app.exception_handler(Exception)
+    async def unhandled_error(request: Request, _: Exception):
+        # The add-on has already put the exception on the span.
+        body = {
+            "error": "Something went wrong on the server.",
+            "trace_id": report_error(request, 500),
+        }
+        headers = {**SECURITY_HEADERS, "Cache-Control": "no-store"}
+        return JSONResponse(body, 500, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, exc: RequestValidationError):

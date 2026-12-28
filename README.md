@@ -54,8 +54,8 @@ docker run -d --name lgtm -p 3000:3000 -p 4317:4317 -p 4318:4318 grafana/otel-lg
 **In Grafana Cloud:** in your Grafana Cloud stack, open the OpenTelemetry connection page and create a token. Copy the endpoint
 and headers it shows into `.env`, then restart. The headers look like `Authorization=Basic%20...`.
 
-Each request has a span named after its route, with a child span for each database query. Traces hold the SQL
-text but never its values. Unhandled errors and 5xx responses are marked as errors, with `http.route` and
+OpenTelemetry's FastAPI and SQLite add-ons create the spans: one per request, named after its route, with a child
+span for each database query. Traces hold the SQL text but never its values. They also hold page addresses, which can include record IDs. Unhandled errors and 5xx responses are marked as errors, with `http.route` and
 `trace_id`.
 
 To send a test error, set `ENABLE_TEST_ERROR=true`, restart, log in as an admin, and run this in the browser console:

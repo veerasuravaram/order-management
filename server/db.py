@@ -5,7 +5,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from opentelemetry.trace import SpanKind, Tracer
+from opentelemetry.instrumentation.sqlite3 import SQLite3Instrumentor
+from opentelemetry.sdk.trace import TracerProvider
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS roles (
@@ -52,34 +53,23 @@ CREATE INDEX IF NOT EXISTS items_vendor ON items(vendor_id);
 
 
 class Db:
-    def __init__(self, path: Path, tracer: Tracer):
-        self._tracer = tracer
+    def __init__(self, path: Path, provider: TracerProvider):
         # A request's dependency and handler can run on different worker
         # threads, one after the other, so the same-thread check is off.
-        self._conn = sqlite3.connect(
-            path, isolation_level=None, timeout=5, check_same_thread=False
-        )
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA foreign_keys = ON")
+        conn = sqlite3.connect(path, isolation_level=None, timeout=5, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        # From here on, the OpenTelemetry add-on makes a span for each query.
+        self._conn = SQLite3Instrumentor.instrument_connection(conn, provider)
 
     def create_schema(self) -> None:
         self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.executescript(SCHEMA)
 
     def execute(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
-        """Run one query in its own span. Values are never put in the span."""
-        text = " ".join(sql.split())
-        operation = text.split(" ", 1)[0].upper()
-        with self._tracer.start_as_current_span(
-            f"sqlite {operation}",
-            kind=SpanKind.CLIENT,
-            attributes={
-                "db.system.name": "sqlite",
-                "db.operation.name": operation,
-                "db.query.text": text,
-            },
-        ):
-            return self._conn.execute(sql, params).fetchall()
+        # The add-on only sees queries run through a cursor, so don't shorten
+        # this to self._conn.execute(). It records the SQL but not the values.
+        return self._conn.cursor().execute(sql, params).fetchall()
 
     def one(self, sql: str, params: tuple = ()) -> sqlite3.Row | None:
         rows = self.execute(sql, params)

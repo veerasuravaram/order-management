@@ -1,19 +1,24 @@
-"""OpenTelemetry: a span per request and per query, sent to Grafana Cloud."""
+"""OpenTelemetry setup.
+
+Official add-ons create the spans: FastAPI's makes one per request, and
+SQLite's (see db.py) makes one per query. This file only configures them.
+"""
 
 import logging
 import os
 
+from fastapi import FastAPI, Request
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.trace import SpanKind, Status, StatusCode
-from starlette.responses import JSONResponse
-
-from .middleware import SECURITY_HEADERS
 
 log = logging.getLogger("order_management")
+
+# Use the current standard attribute names, such as http.request.method.
+os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "http,database")
 
 # This library logger prints a mistyped header in full, token included.
 logging.getLogger("opentelemetry.util.re").disabled = True
@@ -41,62 +46,21 @@ def make_provider() -> TracerProvider:
     return provider
 
 
-class TraceRequests:
-    """One span per request. Turns unhandled errors into a 500 with a trace ID."""
+def trace_requests(app: FastAPI, provider: TracerProvider) -> None:
+    """Let the FastAPI add-on create one span per request."""
+    FastAPIInstrumentor.instrument_app(
+        app,
+        tracer_provider=provider,
+        excluded_urls="/static/",
+        exclude_spans=["receive", "send"],  # Skip extra spans for each network message.
+    )
 
-    def __init__(self, app, tracer: trace.Tracer):
-        self.app = app
-        self.tracer = tracer
 
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"].startswith("/static/"):
-            return await self.app(scope, receive, send)
-        method = scope["method"]
-        status = None
-
-        async def watch(message):
-            nonlocal status
-            if message["type"] == "http.response.start":
-                status = message["status"]
-            await send(message)
-
-        with self.tracer.start_as_current_span(
-            method,
-            kind=SpanKind.SERVER,
-            attributes={"http.request.method": method},
-            record_exception=False,
-            set_status_on_exception=False,
-        ) as span:
-            trace_id = trace.format_trace_id(span.get_span_context().trace_id)
-            error = None
-            started = False
-            try:
-                await self.app(scope, receive, watch)
-            except Exception as caught:
-                error = caught
-                started = status is not None
-                span.record_exception(caught)
-                span.set_attribute("error.type", type(caught).__qualname__)
-                status = 500
-
-            # The template, such as /api/items/{item_id}, groups similar requests.
-            route = getattr(scope.get("route"), "path", None) or "unmatched"
-            span.update_name(f"{method} {route}")
-            span.set_attribute("http.route", route)
-            if status is not None:
-                span.set_attribute("http.response.status_code", status)
-            if status is not None and status >= 500:
-                span.set_attribute("trace_id", trace_id)
-                if error is None:
-                    span.set_attribute("error.type", str(status))
-                span.set_status(Status(StatusCode.ERROR, f"{status} on {method} {route}"))
-                log.error(
-                    "%s on %s %s trace_id=%s", status, method, route, trace_id, exc_info=error
-                )
-            if error is None:
-                return
-            if started:
-                raise error  # Too late for a clean response: drop the connection.
-            body = {"error": "Something went wrong on the server.", "trace_id": trace_id}
-            headers = {**SECURITY_HEADERS, "Cache-Control": "no-store"}
-            await JSONResponse(body, 500, headers=headers)(scope, receive, send)
+def report_error(request: Request, status: int) -> str:
+    """Log a 5xx with its route and trace ID, and return the trace ID."""
+    span = trace.get_current_span()
+    trace_id = trace.format_trace_id(span.get_span_context().trace_id)
+    span.set_attribute("trace_id", trace_id)
+    route = getattr(request.scope.get("route"), "path", None) or "unmatched"
+    log.error("%s on %s %s trace_id=%s", status, request.method, route, trace_id)
+    return trace_id
