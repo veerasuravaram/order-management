@@ -195,7 +195,7 @@ To send a test error, set `ENABLE_TEST_ERROR=true`, restart, log in as an admin,
 await (await fetch("/api/test-error", { method: "POST" })).json()
 ```
 
-Each server error is also sent as one log line, with its route, exception type and trace ID. To list them, choose the logs data source and run:
+Each server error is also sent as one log line, with its route, exception type, trace ID and the lines of this app's code that it passed through. To list them, choose the logs data source and run:
 
 ```text
 { service_name = "order-management" } | error_type != ""

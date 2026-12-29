@@ -170,15 +170,18 @@ def test_an_error_log_is_sent_with_its_route_and_trace(admin, spans, monkeypatch
     [data] = sent.get_finished_logs()
     record = data.log_record
     assert data.resource.attributes["deployment.environment.name"] == "production"
-    assert dict(record.attributes) == {
+    attributes = dict(record.attributes)
+    stack = attributes.pop("exception.stacktrace").splitlines()
+    assert stack[-3].startswith('File "server/app.py", line ') and stack[-3].endswith("in test_error")
+    assert stack[-1] == "RuntimeError"
+    assert not any("site-packages" in line for line in stack)
+    assert attributes == {
         "http.request.method": "POST",
         "http.route": "/api/test-error",
         "http.response.status_code": 500,
         "error.type": "RuntimeError",
     }
     assert f"{record.trace_id:032x}" == trace_id(request_span(spans))
-    # The exception's message could hold someone's data.
-    assert "Test error requested" not in data.to_json()
 
 
 @pytest.mark.parametrize("value,label", [(None, "local"), ("production", "production")])
@@ -188,3 +191,19 @@ def test_traces_say_which_copy_they_are_from(monkeypatch, value, label):
     if value:
         monkeypatch.setenv("APP_ENV", value)
     assert make_provider().resource.attributes["deployment.environment.name"] == label
+
+
+def test_an_error_log_never_holds_the_exception_message(app, admin, caplog):
+    sent = InMemoryLogRecordExporter()
+    provider = send_error_logs(sent)
+
+    @app.get("/api/crash")
+    def crash(name: str):
+        raise ValueError(f"No such customer: {name}")
+
+    assert admin.get("/api/crash", params={"name": "Jo Private"}).status_code == 500
+    provider.force_flush()
+    [data] = sent.get_finished_logs()
+    assert data.log_record.attributes["error.type"] == "ValueError"
+    assert "Jo Private" not in data.to_json()
+    assert "Jo Private" not in "".join(r.getMessage() for r in caplog.records if r.name == "order_management")

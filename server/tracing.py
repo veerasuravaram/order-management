@@ -7,6 +7,8 @@ error lines. This file only configures them.
 
 import logging
 import os
+import traceback
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from opentelemetry import trace
@@ -19,6 +21,8 @@ from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+from .config import ROOT
 
 log = logging.getLogger("order_management")
 
@@ -80,6 +84,21 @@ def trace_requests(app: FastAPI, provider: TracerProvider) -> None:
     )
 
 
+def own_frames(exc: Exception) -> str:
+    """List where the error passed through this app's code, with the failing line last.
+
+    Grafana cuts long stack traces off before the failing line, so library code is left
+    out. The exception's message is left out too: it could hold someone's data.
+    """
+    lines = []
+    for frame in traceback.extract_tb(exc.__traceback__):
+        path = Path(frame.filename)
+        if path.is_relative_to(ROOT / "server"):
+            name = path.relative_to(ROOT).as_posix()
+            lines.append(f'File "{name}", line {frame.lineno}, in {frame.name}\n    {frame.line}')
+    return "\n".join([*lines, type(exc).__name__])
+
+
 def report_error(request: Request, status: int, exc: Exception) -> str:
     """Log a 5xx with its route and trace ID, and return the trace ID.
 
@@ -96,6 +115,7 @@ def report_error(request: Request, status: int, exc: Exception) -> str:
             "http.route": route,
             "http.response.status_code": status,
             "error.type": type(exc).__name__,
+            "exception.stacktrace": own_frames(exc),
         },
     )
     return trace_id
