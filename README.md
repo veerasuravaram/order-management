@@ -9,6 +9,8 @@ Track stock and vendors: what you have, what is running low, and who supplies it
 - **Users:** two roles, temporary passwords and password resets.
 - **Tracing:** every request and database query is traced with OpenTelemetry. Traces and error logs can be sent to Grafana.
 
+- **Errors fixed by AI agents:** in the demo setup, [alert-to-pr-agent](https://github.com/veerasuravaram/alert-to-pr-agent) watches this app and opens pull requests for its errors. See [Automatic fixes](#automatic-fixes).
+
 This version covers inventory and vendors. It doesn't handle customer orders. It is built to run on your own computer; see [Before you deploy](#before-you-deploy).
 
 ## Quick start
@@ -116,8 +118,11 @@ server/            Python API
   middleware.py    Request guards and security headers
   deps.py          Login and role checks shared by the routes
   security.py      Password hashing and sessions
-  tracing.py       OpenTelemetry setup
+  tracing.py       OpenTelemetry setup, and what is sent with each error
   db.py            Database tables and queries
+  setup.py         First run: folders, tables, roles and the first admin
+  images.py        Checks and stores uploaded pictures
+  config.py        Settings
   auth.py  users.py  vendors.py  items.py  dashboard.py
 web/               TypeScript pages, with no framework
 tests/             Server tests (page tests sit beside the code in web/src)
@@ -148,6 +153,9 @@ Every path starts with `/api`. Replies are JSON, and errors look like `{"error":
 | `/users`, `/users/{id}` | GET, POST, PUT, DELETE | Admin |
 | `/users/{id}/image` | GET, PUT, DELETE | Admin |
 | `/users/{id}/reset-password` | POST | Admin |
+| `/test-error` | POST | Admin, and only if `ENABLE_TEST_ERROR` is `true` |
+
+`/dashboard` takes the filters `vendor_id`, `type` and `low_stock`. In its reply, `stock_ratio` is the quantity divided by the reorder level, or null if that level is 0.
 
 A new or reset account has a temporary password. Until it is changed, only `/auth` works.
 
@@ -203,13 +211,26 @@ Each server error is also sent as one log line, with its route, exception type, 
 
 Traces hold SQL text but never its values. They also hold page addresses, which can include record IDs.
 
+## Automatic fixes
+
+[alert-to-pr-agent](https://github.com/veerasuravaram/alert-to-pr-agent) is a separate project with two AI agents. When this app fails in production, one finds the cause in Grafana, and the other writes a test and a fix. A person reviews the pull request before anything is merged.
+
+[Pull request #1](https://github.com/veerasuravaram/order-management/pull/1) is a real example. The bug was added on purpose: the dashboard failed when an item's reorder level was 0, and no existing test caught it.
+
+To try it, run a second copy of this app as production:
+
+1. Clone this repo into another folder, so that it has its own `.env` and data.
+2. In its `.env`, set the admin, `APP_ENV=production`, `PORT=8100` and `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`.
+3. Run `bun run start` in that folder.
+4. Follow the setup in the [agent's README](https://github.com/veerasuravaram/alert-to-pr-agent#readme).
+
 ## Tests
 
 ```sh
 bun run test
 ```
 
-The suite covers each API, both roles, the business rules and tracing. One test proves that an inventory specialist can't use any user API, and another fails if a new user route is added without being covered.
+This runs the server tests with pytest and the page tests with Bun. The suite covers each API, both roles, the business rules and tracing. One test proves that an inventory specialist can't use any user API, and another fails if a new user route is added without being covered.
 
 ## Before you deploy
 
