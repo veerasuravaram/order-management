@@ -40,7 +40,10 @@ def dashboard(
     )
     types = db.execute("SELECT DISTINCT type FROM items ORDER BY type COLLATE NOCASE")
     return {
-        "items": [item_out(row) for row in rows],
+        "items": [
+            {**item_out(row), "stock_ratio": round(row["qty"] / row["reorder_at"], 2)}
+            for row in rows
+        ],
         "total_items": totals["items"],
         "low_items": totals["low"],
         "vendors": [dict(row) for row in vendors],
