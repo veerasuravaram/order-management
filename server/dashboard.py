@@ -41,7 +41,11 @@ def dashboard(
     types = db.execute("SELECT DISTINCT type FROM items ORDER BY type COLLATE NOCASE")
     return {
         "items": [
-            {**item_out(row), "stock_ratio": round(row["qty"] / row["reorder_at"], 2)}
+            {
+                **item_out(row),
+                # A reorder level of 0 is allowed, and has no ratio.
+                "stock_ratio": round(row["qty"] / row["reorder_at"], 2) if row["reorder_at"] else None,
+            }
             for row in rows
         ],
         "total_items": totals["items"],
