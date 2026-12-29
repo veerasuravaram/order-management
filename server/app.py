@@ -55,15 +55,15 @@ def create_app(settings: Settings, provider: TracerProvider | None = None) -> Fa
     async def http_error(request: Request, exc: HTTPException):
         body = {"error": exc.detail}
         if exc.status_code >= 500:
-            body["trace_id"] = report_error(request, exc.status_code)
+            body["trace_id"] = report_error(request, exc.status_code, exc)
         return JSONResponse(body, exc.status_code, headers=exc.headers)
 
     @app.exception_handler(Exception)
-    async def unhandled_error(request: Request, _: Exception):
+    async def unhandled_error(request: Request, exc: Exception):
         # The add-on has already put the exception on the span.
         body = {
             "error": "Something went wrong on the server.",
-            "trace_id": report_error(request, 500),
+            "trace_id": report_error(request, 500, exc),
         }
         headers = {**SECURITY_HEADERS, "Cache-Control": "no-store"}
         return JSONResponse(body, 500, headers=headers)

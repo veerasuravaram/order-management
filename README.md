@@ -7,7 +7,7 @@ Track stock and vendors: what you have, what is running low, and who supplies it
 - **Dashboard:** current stock, with filters for vendor, type and low stock. Items at or below their reorder level stand out.
 - **Items and vendors:** add, edit and delete, with vendor pictures.
 - **Users:** two roles, temporary passwords and password resets.
-- **Tracing:** every request and database query is traced with OpenTelemetry and can be sent to Grafana.
+- **Tracing:** every request and database query is traced with OpenTelemetry. Traces and error logs can be sent to Grafana.
 
 This version covers inventory and vendors. It doesn't handle customer orders. It is built to run on your own computer; see [Before you deploy](#before-you-deploy).
 
@@ -26,7 +26,7 @@ The admin settings are only used when the database has no admin. Changing them l
 
 ## Architecture
 
-One Python server handles the pages, the API and the database. All data stays in one folder. Only traces leave it, and only if you turn them on.
+One Python server handles the pages, the API and the database. All data stays in one folder. Only traces and error logs leave it, and only if you turn them on.
 
 ```mermaid
 flowchart TD
@@ -50,7 +50,7 @@ flowchart TD
     otel --> guards --> access --> api
     api --> db
     api --> files
-    otel -.->|"Traces over OTLP"| grafana
+    otel -.->|"Traces and error logs"| grafana
 ```
 
 ### How a request is handled
@@ -166,8 +166,9 @@ Set these as environment variables or in `.env`. Variables that are already set 
 | Variable | Purpose |
 | --- | --- |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The first admin |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where to send traces. Empty means nowhere |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where to send traces and error logs. Empty means nowhere |
 | `OTEL_EXPORTER_OTLP_HEADERS` | Access token for Grafana Cloud |
+| `APP_ENV` | Labels the data sent to Grafana, such as `production`. `local` by default |
 | `PORT` | 8000 by default |
 | `DATA_DIR` | Database and pictures, `./data` by default. Back up this folder |
 | `ENABLE_TEST_ERROR` | `true` lets an admin trigger a test error |
@@ -192,6 +193,12 @@ To send a test error, set `ENABLE_TEST_ERROR=true`, restart, log in as an admin,
 
 ```js
 await (await fetch("/api/test-error", { method: "POST" })).json()
+```
+
+Each server error is also sent as one log line, with its route, exception type and trace ID. To list them, choose the logs data source and run:
+
+```text
+{ service_name = "order-management" } | error_type != ""
 ```
 
 Traces hold SQL text but never its values. They also hold page addresses, which can include record IDs.

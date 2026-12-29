@@ -3,15 +3,25 @@ from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from starlette.exceptions import HTTPException
 
 from server.app import create_app
-from server.tracing import make_provider
+from server.tracing import make_provider, send_error_logs
 
 from .conftest import ADMIN, log_in
+
+
+@pytest.fixture(autouse=True)
+def keep_log_handlers():
+    """Remove the log senders that a test adds to the app's shared logger."""
+    logger = logging.getLogger("order_management")
+    before = list(logger.handlers)
+    yield
+    logger.handlers = before
 
 
 @pytest.fixture
@@ -146,3 +156,35 @@ def test_app_runs_with_missing_or_bad_settings(settings, monkeypatch, caplog, en
     assert TestClient(app, base_url="http://localhost").get("/").status_code == 200
     log_in(app, *ADMIN)
     assert "SECRETTOKEN" not in caplog.text
+
+
+def test_an_error_log_is_sent_with_its_route_and_trace(admin, spans, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    sent = InMemoryLogRecordExporter()
+    provider = send_error_logs(sent)
+    admin.get("/api/items/not-a-guid")  # A mistake by the caller, so no error log.
+    logging.getLogger("uvicorn.error").error("another library")
+    assert admin.post("/api/test-error").status_code == 500
+    provider.force_flush()
+
+    [data] = sent.get_finished_logs()
+    record = data.log_record
+    assert data.resource.attributes["deployment.environment.name"] == "production"
+    assert dict(record.attributes) == {
+        "http.request.method": "POST",
+        "http.route": "/api/test-error",
+        "http.response.status_code": 500,
+        "error.type": "RuntimeError",
+    }
+    assert f"{record.trace_id:032x}" == trace_id(request_span(spans))
+    # The exception's message could hold someone's data.
+    assert "Test error requested" not in data.to_json()
+
+
+@pytest.mark.parametrize("value,label", [(None, "local"), ("production", "production")])
+def test_traces_say_which_copy_they_are_from(monkeypatch, value, label):
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
+    if value:
+        monkeypatch.setenv("APP_ENV", value)
+    assert make_provider().resource.attributes["deployment.environment.name"] == label
