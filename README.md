@@ -1,5 +1,7 @@
 # Order Management Utility for Small Business
 
+[![Tests](https://github.com/veerasuravaram/order-management/actions/workflows/tests.yml/badge.svg)](https://github.com/veerasuravaram/order-management/actions/workflows/tests.yml)
+
 Track stock and vendors: what you have, what is running low, and who supplies it.
 
 ![Dashboard showing current stock, with low items highlighted](docs/dashboard.jpg)
@@ -240,3 +242,7 @@ The app only accepts connections from its own computer. Before putting it on the
 - Limit login attempts.
 - Add your host name to the allowed hosts in `server/app.py`.
 - Leave `ENABLE_TEST_ERROR` empty.
+
+## License
+
+[MIT](LICENSE)
